@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galpão 10x10 m 3D</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#14181c);--ink:light-dark(#1b2229,#e6e9ec);--muted:light-dark(#5b6670,#9aa6b0);--line:light-dark(#d7dbd6,#2a3138)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{padding:14px max(4vw,16px) 8px}
+h1{margin:0;font-size:clamp(20px,3vw,28px);line-height:1.1;font-weight:600}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+#view{flex:1;position:relative;min-height:320px}
+#view canvas{position:absolute;inset:0;width:100%!important;height:100%!important;touch-action:none}
+footer{display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px max(4vw,16px) 14px;border-top:1px solid var(--line);font-size:13px}
+footer span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+footer i{width:12px;height:12px;border-radius:3px;display:inline-block}
+</style>
+</head>
+<body>
+<header>
+<h1>Galpão metálico · 10,00 × 10,00 m · duas águas</h1>
+<p>6 pilares a cada 5,00 m · pé-direito 6,00 m · caimento 15% · arraste para girar, pinça para zoom</p>
+</header>
+<div id="view"></div>
+<footer>
+<span><i style="background:#3d5a80"></i>Pilares, tesouras, vigas</span>
+<span><i style="background:#d08c2c"></i>Terças c/ 1,00 m</span>
+<span><i style="background:#7f8c8d"></i>Calhas e cumeeira</span>
+<span><i style="background:#c0392b"></i>Contraventamento</span>
+<span style="color:var(--muted)">GF Engenharia · desenho de estudo</span>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const view = document.getElementById('view');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true;
+view.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+sun.position.set(12, 22, 10); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 });
+scene.add(sun);
+const mat = (c, o = 1, metal = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: metal, transparent: o < 1, opacity: o, side: THREE.DoubleSide });
+const concrete = mat(0xb8b4aa), sapataM = mat(0x8a8478), baldrameM = mat(0x9c8f7a);
+const aco = mat(0x3d5a80, 1, 0.4), tercaM = mat(0xd08c2c, 1, 0.3), contraM = mat(0xc0392b, 1, 0.3);
+const telhaM = mat(0xc9ced4, 0.35, 0.6), calhaM = mat(0x7f8c8d, 1, 0.5);
+const cotaM = new THREE.MeshBasicMaterial({ color: 0x1b8a5a });
+function box(w, h, d, x, y, z, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; scene.add(b); return b; }
+const Y = new THREE.Vector3(0, 1, 0);
+function bar(a, b, t, m) { const p1 = new THREE.Vector3(...a), p2 = new THREE.Vector3(...b); const dir = p2.clone().sub(p1), len = dir.length(); const mesh = new THREE.Mesh(new THREE.BoxGeometry(t, len, t), m); mesh.position.copy(p1.clone().add(p2).multiplyScalar(0.5)); mesh.quaternion.setFromUnitVectors(Y, dir.normalize()); if (m !== cotaM) mesh.castShadow = true; scene.add(mesh); }
+function label(text, x, y, z, s = 1, cor = '#14603f') {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); if (g.roundRect) g.roundRect(4, 14, 632, 100, 22); else g.rect(4, 14, 632, 100); g.fill();
+  g.strokeStyle = cor; g.lineWidth = 4; g.stroke(); g.fillStyle = cor; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 320, 66);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); sp.position.set(x, y, z); sp.scale.set(3.2 * s, 0.64 * s, 1); sp.renderOrder = 10; scene.add(sp);
+}
+function cota(a, b, tick) { bar(a, b, 0.035, cotaM); [a, b].forEach(p => bar([p[0] - tick[0], p[1] - tick[1], p[2] - tick[2]], [p[0] + tick[0], p[1] + tick[1], p[2] + tick[2]], 0.035, cotaM)); }
+const xs = [-5, 0, 5], zs = [-5, 5];
+const H = 6, eave = 0.3, rise = 0.75;
+const topY = z => H + eave + rise * (1 - Math.abs(z) / 5);
+const ground = new THREE.Mesh(new THREE.BoxGeometry(16, 1.8, 16), mat(0x8b6b4a, 0.16)); ground.position.y = -0.9; scene.add(ground);
+const piso = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), mat(0x9a9a92, 0.3)); piso.rotation.x = -Math.PI / 2; piso.position.y = 0.002; piso.receiveShadow = true; scene.add(piso);
+xs.forEach(x => zs.forEach(z => { box(1.2, 0.4, 1.2, x, -1.3, z, sapataM); box(0.4, 0.7, 0.4, x, -0.75, z, concrete); box(0.5, 0.03, 0.5, x, 0.015, z, aco); box(0.2, H, 0.3, x, H / 2, z, aco); }));
+[-5, 5].forEach(x => box(0.2, 0.4, 10, x, -0.2, 0, baldrameM));
+zs.forEach(z => box(10, 0.4, 0.2, 0, -0.2, z, baldrameM));
+zs.forEach(z => bar([-5, H, z], [5, H, z], 0.15, aco));
+xs.forEach(x => {
+  bar([x, H, -5], [x, H, 5], 0.1, aco); bar([x, topY(-5), -5], [x, topY(0), 0], 0.1, aco); bar([x, topY(0), 0], [x, topY(5), 5], 0.1, aco);
+  for (let z = -5; z <= 5; z += 1) { bar([x, H, z], [x, topY(z), z], 0.06, aco); if (z < 5) { if (z < 0) bar([x, H, z + 1], [x, topY(z), z], 0.05, aco); else bar([x, H, z], [x, topY(z + 1), z + 1], 0.05, aco); } }
+});
+for (let z = -5; z <= 5.001; z += 1) bar([-5.3, topY(z) + 0.08, z], [5.3, topY(z) + 0.08, z], 0.08, tercaM);
+[[-5, 0], [0, 5]].forEach(([z1, z2]) => { bar([-5, topY(z1), z1], [0, topY(z2), z2], 0.03, contraM); bar([-5, topY(z2), z2], [0, topY(z1), z1], 0.03, contraM); });
+zs.forEach(z => { bar([-5, 0.1, z], [0, H, z], 0.03, contraM); bar([-5, H, z], [0, 0.1, z], 0.03, contraM); });
+const ang = Math.atan2(rise, 5), run = 5.4, span = run / Math.cos(ang);
+[-1, 1].forEach(s => { const zc = s * run / 2, yc = topY(zc) + 0.15; const t = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.03, span), telhaM); t.position.set(0, yc, zc); t.rotation.x = s * ang; scene.add(t);
+  for (let x = -5.2; x <= 5.2; x += 0.35) { const o = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, span), telhaM); o.position.set(x, yc + 0.03, zc); o.rotation.x = s * ang; scene.add(o); } });
+bar([-5.3, topY(0) + 0.24, 0], [5.3, topY(0) + 0.24, 0], 0.12, calhaM);
+const calhaY = topY(5.4) + 0.05;
+[-5.55, 5.55].forEach(z => { box(10.8, 0.15, 0.25, 0, calhaY - 0.05, z, calhaM); [-5.3, 5.3].forEach(x => bar([x, calhaY - 0.1, z], [x, 0.05, z], 0.1, calhaM)); });
+cota([-5, 0.05, 6.6], [0, 0.05, 6.6], [0, 0, 0.2]); cota([0, 0.05, 6.6], [5, 0.05, 6.6], [0, 0, 0.2]);
+label('5,00 m', -2.5, 0.55, 6.6, 0.75); label('5,00 m', 2.5, 0.55, 6.6, 0.75);
+cota([-5, 0.05, 7.8], [5, 0.05, 7.8], [0, 0, 0.2]); label('Frente 10,00 m', 0, 0.55, 7.8, 0.95);
+cota([6.8, 0.05, -5], [6.8, 0.05, 5], [0.2, 0, 0]); label('Lateral 10,00 m', 6.8, 0.55, 0, 0.95);
+cota([-6.8, 0, 5], [-6.8, H, 5], [0.2, 0, 0]); label('Pé-direito 6,00 m', -6.8, H / 2, 5, 1.0);
+cota([6.8, topY(5), 0], [6.8, topY(0), 0], [0, 0, 0.2]);
+bar([5.3, topY(5), 5], [6.8, topY(5), 5], 0.02, cotaM); bar([6.8, topY(5), 5], [6.8, topY(5), 0], 0.02, cotaM);
+label('Queda 0,75 m = 15%', 6.8, topY(0) + 0.9, 0, 1.0, '#a0522d');
+label('Calha', 0, calhaY + 0.6, 5.55, 0.6, '#4a5a5a'); label('Calha', 0, calhaY + 0.6, -5.55, 0.6, '#4a5a5a');
+label('Cumeeira +7,05', -3, topY(0) + 0.9, 0, 0.8, '#4a5a5a');
+label('Sapata 1,20 x 1,20 x 0,40 m', 5, -2.1, 5, 0.95, '#5a4a3a');
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 3, 0); controls.enableDamping = true;
+controls.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; controls.autoRotateSpeed = 0.4;
+camera.position.set(18, 12, 17);
+renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; });
+const resize = () => { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.position.setLength(w < 600 ? 36 : 28); camera.updateProjectionMatrix(); };
+const ro = new ResizeObserver(resize); ro.observe(view); resize();
+(function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); })();
+}
+</script>
+</body>
+</html>

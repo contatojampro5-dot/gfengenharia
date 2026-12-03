@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mezanino metálico 3D</title>
+<style>
+/* VOICE: técnico, limpo, de prancheta de obra
+   IDEA: prancha de projeto com o modelo girando no centro
+   PICTURE: o modelo 3D ocupa quase toda a tela
+   COLOUR and TYPE: fundo claro de papel, azul aço; Inter
+   LAYOUT: título curto em cima, legenda embaixo, 3D no meio */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#14181c);--ink:light-dark(#1b2229,#e6e9ec);--muted:light-dark(#5b6670,#9aa6b0);--line:light-dark(#d7dbd6,#2a3138)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{padding:14px max(4vw,16px) 8px}
+h1{margin:0;font-size:clamp(20px,3vw,28px);line-height:1.1;font-weight:600}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+#view{flex:1;position:relative;min-height:320px}
+#view canvas{position:absolute;inset:0;width:100%!important;height:100%!important;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
+footer{display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px max(4vw,16px) 14px;border-top:1px solid var(--line);font-size:13px}
+footer span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+footer i{width:12px;height:12px;border-radius:3px;display:inline-block}
+</style>
+</head>
+<body>
+<header>
+<h1>Mezanino metálico · 17,00 × 8,00 m</h1>
+<p>Vãos de 4,00 + 4,00 + 5,00 + 4,00 m · 10 pilares 30 × 20 cm · arraste para girar, pinça para zoom</p>
+</header>
+<div id="view"><div id="load">Carregando o modelo 3D…</div></div>
+<footer>
+<span><i style="background:#3d5a80"></i>5 pórticos ("traves de gol") com viga W400x52</span>
+<span><i style="background:#2a9d8f"></i>Secundárias W150x18</span>
+<span><i style="background:#d08c2c"></i>Terças 4"</span>
+<span><i style="background:#e8e4da;border:1px solid #bbb"></i>Painel Wall</span>
+<span><i style="background:#b8b4aa"></i>Pilares, sapatas e baldrames</span>
+<span style="color:var(--muted)">Desenho de referência · altura do piso adotada 3,20 m</span>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const view = document.getElementById('view');
+document.getElementById('load').remove();
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true;
+view.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+sun.position.set(10, 22, 14); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 });
+scene.add(sun);
+
+const mat = (c, o = 1, metal = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: metal, transparent: o < 1, opacity: o, side: THREE.DoubleSide });
+const concrete = mat(0xb8b4aa), sapataM = mat(0x8a8478), baldrameM = mat(0x9c8f7a);
+const w400M = mat(0x3d5a80, 1, 0.4), w150M = mat(0x2a9d8f, 1, 0.4), tercaM = mat(0xd08c2c, 1, 0.3);
+const painelM = mat(0xe8e4da, 0.9), guardaM = mat(0x333333, 1, 0.5);
+const cotaM = new THREE.MeshBasicMaterial({ color: 0x1b8a5a });
+
+function box(w, h, d, x, y, z, m) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true;
+  scene.add(b); return b;
+}
+function perfilI(axis, len, d, bf, tf, tw, cx, yTop, cz, m) {
+  const yMid = yTop - d / 2;
+  const L = (a, b) => axis === 'x' ? [len, a, b] : [b, a, len];
+  [[tf, bf, yTop - tf / 2], [tf, bf, yTop - d + tf / 2], [d - 2 * tf, tw, yMid]].forEach(([h, w, y]) => {
+    const [sx, sy, sz] = L(h, w); box(sx, sy, sz, cx, y, cz, m);
+  });
+}
+const Y = new THREE.Vector3(0, 1, 0);
+function bar(a, b, t, m) {
+  const p1 = new THREE.Vector3(...a), p2 = new THREE.Vector3(...b);
+  const dir = p2.clone().sub(p1), len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(t, len, t), m);
+  mesh.position.copy(p1.clone().add(p2).multiplyScalar(0.5));
+  mesh.quaternion.setFromUnitVectors(Y, dir.normalize());
+  scene.add(mesh);
+}
+function label(text, x, y, z, s = 1, cor = '#14603f') {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,0.94)';
+  g.beginPath();
+  if (g.roundRect) g.roundRect(4, 14, 632, 100, 22); else g.rect(4, 14, 632, 100);
+  g.fill();
+  g.strokeStyle = cor; g.lineWidth = 4; g.stroke();
+  g.fillStyle = cor; g.font = 'bold 52px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 320, 66);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  sp.position.set(x, y, z); sp.scale.set(3.2 * s, 0.64 * s, 1); sp.renderOrder = 10;
+  scene.add(sp);
+}
+function cota(a, b, tick) {
+  bar(a, b, 0.04, cotaM);
+  [a, b].forEach(p => bar([p[0] - tick[0], p[1] - tick[1], p[2] - tick[2]], [p[0] + tick[0], p[1] + tick[1], p[2] + tick[2]], 0.04, cotaM));
+}
+
+const xs = [0, 4, 8, 13, 17].map(v => v - 8.5);
+const zs = [-4, 4];
+const pisoTopo = 3.2, tPainel = 0.04, dTerca = 0.10;
+const topoW150 = pisoTopo - tPainel - dTerca;
+const topoW400 = topoW150 - 0.153;
+const baseW400 = topoW400 - 0.413;
+
+const ground = new THREE.Mesh(new THREE.BoxGeometry(22, 1.8, 13), mat(0x8b6b4a, 0.15));
+ground.position.y = -0.9; scene.add(ground);
+const piso = new THREE.Mesh(new THREE.PlaneGeometry(22, 13), mat(0x9a9a92, 0.3));
+piso.rotation.x = -Math.PI / 2; piso.position.y = 0.002; piso.receiveShadow = true; scene.add(piso);
+
+xs.forEach(x => zs.forEach(z => {
+  box(1.2, 0.4, 1.2, x, -1.3, z, sapataM);
+  box(0.4, 0.7, 0.3, x, -0.75, z, concrete);
+  box(0.3, baseW400, 0.2, x, baseW400 / 2, z, concrete);
+}));
+zs.forEach(z => box(17.2, 0.4, 0.2, 0, -0.2, z, baldrameM));
+xs.forEach(x => box(0.2, 0.4, 8, x, -0.2, 0, baldrameM));
+
+xs.forEach(x => perfilI('z', 8.2, 0.413, 0.18, 0.016, 0.008, x, topoW400, 0, w400M));
+for (let z = -2.4; z <= 2.401; z += 1.6) perfilI('x', 17.2, 0.153, 0.102, 0.007, 0.006, 0, topoW150, z, w150M);
+zs.forEach(z => perfilI('x', 17.2, 0.153, 0.102, 0.007, 0.006, 0, topoW150, z, w150M));
+for (let x = -8.5; x <= 8.501; x += 17 / 14) box(0.1, dTerca, 8.2, x, topoW150 + dTerca / 2, 0, tercaM);
+box(13.2, tPainel, 8.2, -2, pisoTopo - tPainel / 2, 0, painelM);
+
+zs.forEach(z => {
+  box(17.2, 0.05, 0.05, 0, pisoTopo + 1.1, z, guardaM);
+  box(17.2, 0.03, 0.03, 0, pisoTopo + 0.55, z, guardaM);
+  for (let x = -8.5; x <= 8.501; x += 17 / 12) box(0.05, 1.1, 0.05, x, pisoTopo + 0.55, z, guardaM);
+});
+
+const zc = 5.4;
+[[0, 4], [4, 8], [8, 13], [13, 17]].forEach(([a, b]) => {
+  cota([a - 8.5, 0.05, zc], [b - 8.5, 0.05, zc], [0, 0, 0.2]);
+  label(((b - a).toFixed(2) + ' m').replace('.', ','), (a + b) / 2 - 8.5, 0.55, zc, 0.7);
+});
+cota([-8.5, 0.05, 6.6], [8.5, 0.05, 6.6], [0, 0, 0.2]);
+label('Comprimento 17,00 m', 0, 0.55, 6.6, 0.95);
+cota([9.8, 0.05, -4], [9.8, 0.05, 4], [0.2, 0, 0]);
+label('Largura 8,00 m', 9.8, 0.55, 0, 0.9);
+cota([-9.8, 0, 4], [-9.8, pisoTopo, 4], [0.2, 0, 0]);
+label('Piso 3,20 m', -9.8, pisoTopo / 2 + 0.4, 4, 0.8);
+label('Livre ~2,50 m', -9.8, pisoTopo / 2 - 0.4, 4, 0.8);
+label('Pilar 30 x 20 cm', xs[4], 1.3, 4.6, 0.8, '#5a4a3a');
+label('Pórtico: viga W400x52', xs[4] + 1.6, topoW400 - 0.9, 0, 0.85, '#3d5a80');
+label('Sem viga lateral', 0, topoW400 - 0.7, -4.6, 0.75, '#a0522d');
+label('Secundária W150x18', 6.2, topoW150 + 1.0, -1.6, 0.85, '#1f7a6f');
+label('Terças 4"', 6.2, pisoTopo + 0.5, 2.0, 0.65, '#a0522d');
+label('Painel Wall', -3, pisoTopo + 0.5, 0, 0.75, '#6b6b5a');
+label('Guarda-corpo 1,10 m', -5, pisoTopo + 1.6, -4, 0.8, '#333333');
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.8, 0);
+controls.enableDamping = true;
+controls.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+controls.autoRotateSpeed = 0.4;
+camera.position.set(16, 12, 18);
+renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; });
+
+const resize = () => {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.position.setLength(w < 600 ? 34 : 27);
+  camera.updateProjectionMatrix();
+};
+const ro = new ResizeObserver(resize); ro.observe(view); resize();
+
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+}
+</script>
+</body>
+</html>
